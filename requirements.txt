@@ -1,0 +1,3 @@
+# SubnetScope has no third-party runtime dependencies (Python 3.10+ stdlib only).
+# Tests also run on the stdlib alone:  python3 run_tests.py
+# Optional: pytest, if you prefer it:  python3 -m pytest tests/ -q

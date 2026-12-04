@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "subnetscope"
+version = "0.1.0"
+description = "Bittensor subnet health monitoring, Yuma incentive simulator, and consensus-anomaly alerts"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "daring-marten", email = "daring-marten@muse.ai" }]
+keywords = ["bittensor", "yuma-consensus", "subnet", "monitoring", "simulation"]
+
+[project.scripts]
+subnetscope = "subnetscope.cli:main"
+
+[tool.setuptools]
+packages = ["subnetscope"]
