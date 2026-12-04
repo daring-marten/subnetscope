@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SubnetScope — Bittensor Subnet Health &amp; Yuma Simulator</title>
+<style>
+  :root{
+    --bg:#0b0f17; --panel:#121826; --panel2:#171f31; --line:#232d45;
+    --ink:#e8ecf6; --muted:#93a1bd; --accent:#5eead4; --accent2:#818cf8;
+    --warn:#fbbf24; --crit:#f87171; --ok:#34d399; --sample:#f0abfc;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.5 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:14px 22px;
+    border-bottom:1px solid var(--line);background:linear-gradient(90deg,#0d1424,#101a30)}
+  .logo{font-size:22px;font-weight:800;letter-spacing:.4px}
+  .logo span{color:var(--accent)}
+  .tagline{color:var(--muted);font-size:12.5px}
+  .status-strip{margin-left:auto;display:flex;gap:18px;align-items:center}
+  .stat{text-align:right}
+  .stat b{display:block;font-size:16px}
+  .stat small{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;
+    font-weight:700;letter-spacing:.5px;vertical-align:middle}
+  .badge.live{background:rgba(52,211,153,.15);color:var(--ok);border:1px solid rgba(52,211,153,.4)}
+  .badge.sample{background:rgba(240,171,252,.12);color:var(--sample);border:1px solid rgba(240,171,252,.4)}
+  .badge.down{background:rgba(248,113,113,.12);color:var(--crit);border:1px solid rgba(248,113,113,.4)}
+  main{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;padding:16px 22px;max-width:1500px;margin:0 auto}
+  @media(max-width:1000px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card h2{margin:0 0 4px;font-size:15px}
+  .card p.sub{margin:0 0 12px;color:var(--muted);font-size:12.5px}
+  .full{grid-column:1/-1}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{color:var(--muted);text-align:left;font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+  td{padding:6px 8px;border-bottom:1px solid rgba(35,45,69,.6)}
+  tr.clickable{cursor:pointer} tr.clickable:hover{background:var(--panel2)}
+  .scroll{max-height:340px;overflow:auto}
+  input[type=search],input[type=text]{background:var(--panel2);border:1px solid var(--line);
+    color:var(--ink);border-radius:8px;padding:7px 10px;width:100%}
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;margin-bottom:12px}
+  .ctl label{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-bottom:2px}
+  .ctl label output{color:var(--ink);font-weight:700}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  button{background:var(--accent);color:#06251f;border:0;border-radius:8px;
+    padding:9px 16px;font-weight:800;cursor:pointer}
+  button.secondary{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+  button:hover{filter:brightness(1.08)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+  .kpi div{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .kpi b{display:block;font-size:17px}
+  .kpi small{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  canvas{width:100%;height:220px;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
+  .alert{border:1px solid var(--line);border-left-width:4px;border-radius:8px;
+    padding:9px 12px;margin-bottom:8px;background:var(--panel2)}
+  .alert.critical{border-left-color:var(--crit)} .alert.warning{border-left-color:var(--warn)}
+  .alert .kind{font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+  .alert .subj{color:var(--muted);font-size:12px}
+  .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;min-width:70px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent))}
+  footer{padding:14px 22px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+  .muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="logo">Subnet<span>Scope</span></div>
+    <div class="tagline">Bittensor subnet health · Yuma incentive simulator · consensus-anomaly alerts</div>
+  </div>
+  <div class="status-strip">
+    <div class="stat"><b id="st-block">—</b><small>block</small></div>
+    <div class="stat"><b id="st-peers">—</b><small>peers</small></div>
+    <div class="stat"><b id="st-nets">—</b><small>networks</small></div>
+    <span class="badge down" id="st-badge">connecting…</span>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Subnet registry <span class="badge live" id="reg-badge">live</span></h2>
+    <p class="sub">All registered subnets on Finney (metagraphed registry). Click a row for live hyperparameters.</p>
+    <input type="search" id="reg-filter" placeholder="Filter by netuid or name…">
+    <div class="scroll" style="margin-top:10px">
+      <table><thead><tr><th>netuid</th><th>name</th><th>neurons</th><th>lifecycle</th><th>readiness</th></tr></thead>
+      <tbody id="reg-body"><tr><td colspan="5" class="muted">loading…</td></tr></tbody></table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Subnet hyperparameters <span class="badge live">live RPC</span></h2>
+    <p class="sub">Read directly from Subtensor storage (Tempo / Kappa / BondsMovingAverage) via the public RPC endpoint.</p>
+    <div class="row">
+      <input type="text" id="hp-netuid" value="1" style="width:90px" aria-label="netuid">
+      <button class="secondary" id="hp-btn">Read chain</button>
+      <span class="muted" id="hp-note"></span>
+    </div>
+    <div class="kpi">
+      <div><b id="hp-tempo">—</b><small>tempo (blocks)</small></div>
+      <div><b id="hp-kappa">—</b><small>kappa</small></div>
+      <div><b id="hp-bma">—</b><small>bonds moving avg</small></div>
+      <div><b id="hp-block">—</b><small>at block</small></div>
+    </div>
+    <p class="sub">These are the live values a subnet owner can change. Feed them into the simulator below to preview the effect before touching the chain.</p>
+  </section>
+
+  <section class="card full">
+    <h2>Yuma incentive simulator <span class="badge sample">sample metagraph</span></h2>
+    <p class="sub">Replays the on-chain Yuma epoch math (stake-weighted median clipping at κ, bonds, incentive/dividend split)
+      on the bundled sample snapshot. Change a parameter and watch emissions move — including how much a colluding
+      cabal of validators can capture.</p>
+    <div class="controls">
+      <div class="ctl"><label>kappa (consensus threshold) <output id="o-kappa">0.50</output></label>
+        <input type="range" id="in-kappa" min="0.1" max="0.95" step="0.01" value="0.5"></div>
+      <div class="ctl"><label>kappa_high (clip multiplier) <output id="o-kh">1.00</output></label>
+        <input type="range" id="in-kh" min="0.5" max="2" step="0.05" value="1"></div>
+      <div class="ctl"><label>bonds moving average α <output id="o-alpha">0.90</output></label>
+        <input type="range" id="in-alpha" min="0.05" max="1" step="0.05" value="0.9"></div>
+      <div class="ctl"><label>bonds penalty β <output id="o-beta">0.00</output></label>
+        <input type="range" id="in-beta" min="0" max="1" step="0.05" value="0"></div>
+      <div class="ctl"><label>epochs (tempos) <output id="o-epochs">20</output></label>
+        <input type="range" id="in-epochs" min="1" max="60" step="1" value="20"></div>
+      <div class="ctl"><label>cabal validators → cabal miners (uids)</label>
+        <div class="row"><input type="text" id="in-cabal-v" placeholder="e.g. 6,7" style="flex:1">
+        <input type="text" id="in-cabal-m" placeholder="e.g. 10,11" style="flex:1"></div></div>
+    </div>
+    <div class="row">
+      <button id="sim-btn">Run simulation</button>
+      <button class="secondary" id="sweep-btn">Sweep kappa</button>
+      <span class="muted" id="sim-note"></span>
+    </div>
+    <div class="kpi">
+      <div><b id="k-gini">—</b><small>incentive gini</small></div>
+      <div><b id="k-top">—</b><small>top miner share</small></div>
+      <div><b id="k-cabal">—</b><small>cabal capture premium</small></div>
+      <div><b id="k-cstake">—</b><small>cabal stake share</small></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <div><p class="sub">Miner emission by uid (total over epochs)</p><canvas id="chart-bars" width="640" height="220"></canvas></div>
+      <div><p class="sub">Top-miner incentive share &amp; Gini per epoch</p><canvas id="chart-line" width="640" height="220"></canvas></div>
+    </div>
+    <div id="sweep-out" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Consensus anomalies <span class="badge sample">sample history</span></h2>
+    <p class="sub">Weight-copying, rank shifts and validator downtime detected over the sample snapshot history.</p>
+    <div id="alerts"><p class="muted">loading…</p></div>
+  </section>
+
+  <section class="card">
+    <h2>Sample metagraph <span class="badge sample">sample</span></h2>
+    <p class="sub">Latest bundled snapshot (synthetic, seeded — for demos and tests; never live chain state).</p>
+    <div class="scroll">
+      <table><thead><tr><th>uid</th><th>role</th><th>stake</th><th>incentive</th><th></th></tr></thead>
+      <tbody id="meta-body"><tr><td colspan="5" class="muted">loading…</td></tr></tbody></table>
+    </div>
+  </section>
+</main>
+
+<footer>
+  SubnetScope · open-source developer tool for Bittensor subnet owners &amp; validators ·
+  live data via public Subtensor RPC + metagraphed (keyless) · simulator &amp; alerts run on clearly-labeled sample snapshots ·
+  <span class="mono">subnetscope serve</span>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (n, d=2) => n==null ? "—" : Number(n).toLocaleString(undefined,{maximumFractionDigits:d});
+const pct = n => n==null ? "—" : (100*n).toFixed(1)+"%";
+
+async function getJSON(url){ const r = await fetch(url); if(!r.ok) throw new Error(r.status); return r.json(); }
+
+async function loadStatus(){
+  try{
+    const s = await getJSON("/api/status");
+    if(s.error) throw new Error(s.error);
+    $("st-block").textContent = fmt(s.block,0);
+    $("st-peers").textContent = s.health?.peers ?? "—";
+    $("st-nets").textContent = s.total_networks ?? "—";
+    const b = $("st-badge"); b.textContent = "LIVE · " + s.chain; b.className = "badge live";
+  }catch(e){ const b=$("st-badge"); b.textContent="chain unreachable"; b.className="badge down"; }
+}
+
+let registry = [];
+async function loadRegistry(){
+  try{
+    const d = await getJSON("/api/subnets");
+    registry = d.subnets || [];
+    const b = $("reg-badge");
+    b.textContent = d.source === "sample" ? "sample" : "live";
+    b.className = "badge " + (d.source === "sample" ? "sample" : "live");
+    renderRegistry("");
+  }catch(e){ $("reg-body").innerHTML = '<tr><td colspan="5" class="muted">registry unavailable</td></tr>'; }
+}
+function renderRegistry(q){
+  const rows = registry.filter(r => !q || String(r.netuid).includes(q) || (r.name||"").toLowerCase().includes(q.toLowerCase()));
+  $("reg-body").innerHTML = rows.slice(0,80).map(r =>
+    `<tr class="clickable" data-netuid="${r.netuid}"><td>${r.netuid}</td><td>${r.name||"—"}</td>` +
+    `<td>${r.neurons ?? "—"}</td><td>${r.lifecycle||"—"}</td><td>${r.integration_readiness ?? "—"}</td></tr>`).join("")
+    || '<tr><td colspan="5" class="muted">no matches</td></tr>';
+  document.querySelectorAll("#reg-body tr.clickable").forEach(tr =>
+    tr.addEventListener("click", () => { $("hp-netuid").value = tr.dataset.netuid; loadHyperparams(); }));
+}
+$("reg-filter").addEventListener("input", e => renderRegistry(e.target.value));
+
+async function loadHyperparams(){
+  const n = $("hp-netuid").value.trim();
+  $("hp-note").textContent = "reading…";
+  try{
+    const d = await getJSON("/api/subnet/" + encodeURIComponent(n));
+    $("hp-tempo").textContent = d.tempo ?? "—";
+    $("hp-kappa").textContent = d.kappa==null ? "—" : d.kappa.toFixed(4);
+    $("hp-bma").textContent = d.bonds_moving_average==null ? "default" : d.bonds_moving_average.toFixed(3);
+    $("hp-block").textContent = fmt(d.block,0);
+    $("hp-note").textContent = d.error ? ("error: "+d.error) : "from Subtensor storage";
+    if(d.kappa!=null){ $("in-kappa").value = d.kappa; $("o-kappa").textContent = d.kappa.toFixed(2); }
+  }catch(e){ $("hp-note").textContent = "unreachable"; }
+}
+$("hp-btn").addEventListener("click", loadHyperparams);
+
+function bindRange(input, output, digits=2){
+  const el = $(input), out = $(output);
+  const sync = () => out.textContent = Number(el.value).toFixed(digits);
+  el.addEventListener("input", sync); sync();
+}
+bindRange("in-kappa","o-kappa"); bindRange("in-kh","o-kh"); bindRange("in-alpha","o-alpha");
+bindRange("in-beta","o-beta"); bindRange("in-epochs","o-epochs",0);
+
+function simParams(extra={}){
+  const parseUids = s => s.split(",").map(x=>x.trim()).filter(Boolean).map(Number);
+  return Object.assign({
+    kappa: Number($("in-kappa").value),
+    kappa_high: Number($("in-kh").value),
+    bonds_moving_average: Number($("in-alpha").value),
+    bonds_penalty: Number($("in-beta").value),
+    epochs: Number($("in-epochs").value),
+    cabal_validators: parseUids($("in-cabal-v").value),
+    cabal_miners: parseUids($("in-cabal-m").value),
+  }, extra);
+}
+
+function drawBars(canvas, miners){
+  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const max = Math.max(...miners.map(m=>m.emission), 1e-9);
+  const bw = W / miners.length;
+  miners.forEach((m,i)=>{
+    const h = (m.emission/max) * (H-34);
+    const grad = ctx.createLinearGradient(0,H-h,0,H);
+    grad.addColorStop(0,"#5eead4"); grad.addColorStop(1,"#818cf8");
+    ctx.fillStyle = grad;
+    ctx.fillRect(i*bw+2, H-18-h, bw-4, h);
+    ctx.fillStyle = "#93a1bd"; ctx.font = "9px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(m.uid, i*bw+bw/2, H-5);
+  });
+}
+function drawLine(canvas, traj){
+  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+  if(!traj.length) return;
+  const series = [
+    {key:"top_miner_share", color:"#5eead4", label:"top share"},
+    {key:"gini", color:"#818cf8", label:"gini"},
+  ];
+  ctx.strokeStyle = "#232d45";
+  for(let g=0; g<=4; g++){ const y = 12 + g*(H-40)/4; ctx.beginPath(); ctx.moveTo(34,y); ctx.lineTo(W-8,y); ctx.stroke();
+    ctx.fillStyle="#93a1bd"; ctx.font="9px sans-serif"; ctx.textAlign="right"; ctx.fillText((1-g/4).toFixed(2), 30, y+3); }
+  series.forEach(s=>{
+    ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.beginPath();
+    traj.forEach((p,i)=>{
+      const x = 34 + i*(W-46)/Math.max(traj.length-1,1);
+      const y = 12 + (1-p[s.key])*(H-40);
+      i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  });
+  ctx.font = "10px sans-serif"; ctx.textAlign = "left";
+  ctx.fillStyle = "#5eead4"; ctx.fillText("— top-miner share", 40, 20);
+  ctx.fillStyle = "#818cf8"; ctx.fillText("— incentive gini", 160, 20);
+}
+
+async function runSim(extra={}){
+  $("sim-note").textContent = "running…";
+  try{
+    const r = await fetch("/api/simulate", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(simParams(extra))});
+    const d = await r.json();
+    if(d.error) throw new Error(d.error);
+    $("k-gini").textContent = d.incentive_gini.toFixed(3);
+    const top = Math.max(...d.miners.map(m=>m.share));
+    $("k-top").textContent = pct(top);
+    if(d.cabal){
+      $("k-cabal").textContent = (d.cabal.capture_premium>=0?"+":"") + pct(d.cabal.capture_premium);
+      $("k-cstake").textContent = pct(d.cabal.cabal_stake_share);
+    } else { $("k-cabal").textContent = "—"; $("k-cstake").textContent = "—"; }
+    drawBars($("chart-bars"), d.miners);
+    drawLine($("chart-line"), d.trajectory);
+    if(d.sweep){
+      $("sweep-out").innerHTML = "<p class='sub'>kappa sweep — concentration &amp; trust vs consensus threshold</p>" +
+        "<table><thead><tr><th>kappa</th><th>gini</th><th>top share</th><th>mean trust</th><th>validator trust</th></tr></thead><tbody>" +
+        d.sweep.map(s=>`<tr><td>${s.value}</td><td>${s.incentive_gini.toFixed(3)}</td><td>${pct(s.top_miner_share)}</td>` +
+          `<td>${s.mean_trust.toFixed(3)}</td><td>${s.mean_validator_trust.toFixed(3)}</td></tr>`).join("") + "</tbody></table>";
+    }
+    $("sim-note").textContent = `subnet ${d.netuid} @ block ${fmt(d.block,0)} · ${d.source} data`;
+  }catch(e){ $("sim-note").textContent = "error: " + e.message; }
+}
+$("sim-btn").addEventListener("click", () => runSim());
+$("sweep-btn").addEventListener("click", () => runSim({sweep:"kappa", sweep_values:[0.2,0.35,0.5,0.65,0.8,0.95]}));
+
+async function loadAlerts(){
+  try{
+    const d = await getJSON("/api/anomalies");
+    $("alerts").innerHTML = (d.alerts||[]).map(a =>
+      `<div class="alert ${a.severity}"><span class="kind">${a.kind.replaceAll("_"," ")}</span> ` +
+      `<span class="subj">${a.subject} · block ${fmt(a.block,0)}</span><div>${a.detail}</div></div>`).join("")
+      || '<p class="muted">no anomalies detected</p>';
+  }catch(e){ $("alerts").innerHTML = '<p class="muted">alerts unavailable</p>'; }
+}
+
+async function loadMetagraph(){
+  try{
+    const d = await getJSON("/api/sample");
+    const snap = d.snapshots[d.snapshots.length-1];
+    const rows = [...snap.neurons].sort((a,b)=> (b.incentive+b.dividends)-(a.incentive+a.dividends));
+    const maxInc = Math.max(...rows.map(n=>n.incentive), 1e-9);
+    $("meta-body").innerHTML = rows.map(n =>
+      `<tr><td>${n.uid}</td><td>${n.validator?"validator":"miner"}</td><td>${fmt(n.stake,0)}</td>` +
+      `<td>${pct(n.incentive)}</td><td><div class="bar"><i style="width:${(100*n.incentive/maxInc).toFixed(1)}%"></i></div></td></tr>`).join("");
+  }catch(e){ $("meta-body").innerHTML = '<tr><td colspan="5" class="muted">sample unavailable</td></tr>'; }
+}
+
+loadStatus(); loadRegistry(); loadHyperparams(); loadAlerts(); loadMetagraph(); runSim();
+setInterval(loadStatus, 30000);
+</script>
+</body>
+</html>
